@@ -1,0 +1,6 @@
+{
+  "_comentario": "Mapea el primer tramo de destino_path (carpeta de empresa tal como está en el NAS local/TOMARIAL) con el nombre EXACTO de la carpeta que aparece en el escritorio de File Station del Synology de la asesoría. Edita este fichero (sin tocar código) si algún nombre no coincide o si cambian las carpetas allí.",
+  "MON AIR": "ABANICOS MONAIR SL",
+  "PALMITAIR": "PALMITAIR SL",
+  "FERCAL": "FERCAL PROYECTOS INTEGRALES SL"
+}

@@ -1,0 +1,3 @@
+# Sin dependencias externas: el sondeo de carpetas es propio (ver
+# watcher.py) porque watchdog/inotify no detecta cambios hechos por
+# otros equipos en una carpeta de red (CIFS).

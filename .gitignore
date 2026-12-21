@@ -1,0 +1,43 @@
+# Secretos y credenciales: nunca se suben al repo
+secrets/*
+!secrets/.gitkeep
+!secrets/*.example
+.env
+.env.*
+!.env.example
+
+# Datos persistentes / runtime (registro SQLite, montajes, logs)
+data/*
+!data/.gitkeep
+
+# Capturas de depuración del uploader (paso a paso y en cada error):
+# pueden contener facturas reales con datos fiscales de proveedores.
+uploader-debug/*
+!uploader-debug/.gitkeep
+
+# Bases de datos sueltas fuera de data/, por si acaso (la real es
+# siempre data/registry.db, ya cubierta arriba).
+*.sqlite
+*.sqlite3
+*.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Overrides locales de docker compose (no pensados para versionar)
+docker-compose.override.yml
+
+# Editores / IDE
+.vscode/
+.idea/
+*.swp
+*~
+*.bak
+
+# Docker / sistema
+*.log
+.DS_Store
+

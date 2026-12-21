@@ -1,0 +1,6 @@
+# pdfplumber: solo para leer el texto de las primeras páginas de cada
+# factura de CAJON y así reconocer al proveedor (ver
+# common/proveedores.py) antes de mandarla a imprimir. El resto del
+# módulo sigue sin más dependencias que la librería estándar (shutil,
+# pathlib, subprocess).
+pdfplumber==0.11.4

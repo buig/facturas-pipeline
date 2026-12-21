@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="30">
+<title>Facturas pipeline — panel</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/datatables.net-bs5@2.1.8/css/dataTables.bootstrap5.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #eef1f7;
+    --panel: #ffffff;
+    --ink: #1b2437;
+    --muted: #6b7686;
+    --line: #e7eaf1;
+    --accent: #4f63d2;
+    --accent-ink: #2f3f9e;
+    --ok: #1f9d6b;
+    --warn: #c98a12;
+    --bad: #d8475a;
+  }
+  * { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { background: var(--bg); color: var(--ink); }
+
+  .app-shell { max-width: 1680px; padding-left: .9rem; padding-right: .9rem; }
+
+  .app-header{
+    background: linear-gradient(135deg, #3f4fb8 0%, #5a6fe0 55%, #7b8bf0 100%);
+    border-radius: 18px;
+    padding: 1.5rem 1.75rem;
+    color: #fff;
+    box-shadow: 0 10px 30px -12px rgba(63, 79, 184, .55);
+    margin-top: 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+  .app-header h1 { font-weight: 800; letter-spacing: -.02em; margin: 0; }
+  .app-header .sub { opacity: .85; font-size: .875rem; }
+  .app-header .pulse-dot{
+    width: 8px; height: 8px; border-radius: 50%; background: #9affc6; display: inline-block;
+    box-shadow: 0 0 0 0 rgba(154,255,198,.7); animation: pulse 2s infinite;
+  }
+  @keyframes pulse{
+    0% { box-shadow: 0 0 0 0 rgba(154,255,198,.55); }
+    70% { box-shadow: 0 0 0 7px rgba(154,255,198,0); }
+    100% { box-shadow: 0 0 0 0 rgba(154,255,198,0); }
+  }
+
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: .9rem; margin-bottom: 1.4rem; }
+  @media (max-width: 860px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .kpi-card{
+    background: var(--panel); border-radius: 14px; padding: 1.1rem 1.25rem;
+    border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(20,25,45,.04);
+    position: relative; overflow: hidden;
+  }
+  .kpi-card::before{
+    content:""; position:absolute; inset:0 auto 0 0; width:4px;
+  }
+  .kpi-card.c-total::before { background: var(--accent); }
+  .kpi-card.c-pend::before { background: var(--warn); }
+  .kpi-card.c-copiar::before { background: #6b7686; }
+  .kpi-card.c-error::before { background: var(--bad); }
+  .kpi-card .label{ font-size: .76rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  .kpi-card .value{ font-size: 1.9rem; font-weight: 800; letter-spacing: -.02em; margin-top: .15rem; }
+  .kpi-card .hint{ font-size: .78rem; color: var(--muted); margin-top: .15rem; }
+
+  .panel-card{
+    background: var(--panel); border-radius: 16px; border: 1px solid var(--line);
+    box-shadow: 0 1px 2px rgba(20,25,45,.04); padding: 1.25rem 1.25rem 0.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .nav-tabs{ border-bottom: 1px solid var(--line); gap: .25rem; flex-wrap: wrap; }
+  .nav-tabs .nav-link{
+    border: none; color: var(--muted); font-weight: 600; font-size: .92rem;
+    padding: .65rem 1rem; border-radius: 10px 10px 0 0;
+  }
+  .nav-tabs .nav-link:hover{ color: var(--accent-ink); background: #f3f5fc; }
+  .nav-tabs .nav-link.active{ color: var(--accent-ink); background: #eef0fd; border-bottom: 2px solid var(--accent); }
+  .nav-tabs .badge{ font-weight: 700; }
+
+  .section-title{
+    font-size: .76rem; text-transform: uppercase; letter-spacing: .07em;
+    color: var(--muted); font-weight: 700; margin: 1.1rem 0 .6rem;
+  }
+
+  /* Ancho fijo por columna y elipsis cuando el contenido no cabe (en vez
+     de desbordar o partir la celda en varias líneas), en todas las tablas.
+     Alineación por tipo de contenido, que es lo que mejor se lee:
+     - texto libre (ficheros, empresa, origen, motivos...): izquierda (por defecto)
+     - valores cortos tipo etiqueta (Tipo, Mes, Estado): centrados
+     - fechas/horas y números (totales/recuentos): derecha */
+  .panel-card table { table-layout: fixed; width: 100%; }
+  .panel-card table th, .panel-card table td {
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  td.num, th.num, td.col-right, th.col-right { text-align: right; }
+  td.col-center, th.col-center { text-align: center; }
+
+  table.dataTable{ border-collapse: separate !important; border-spacing: 0; }
+  table.dataTable thead th{
+    background: #f7f8fc; color: var(--muted); font-size: .75rem; text-transform: uppercase;
+    letter-spacing: .04em; font-weight: 700; border-bottom: 1px solid var(--line) !important;
+  }
+  table.dataTable tbody td{ font-size: .88rem; vertical-align: middle; border-color: var(--line) !important; }
+  table.dataTable tbody tr:hover{ background: #f7f8fd; }
+  .dataTables_wrapper .dataTables_filter input,
+  .dataTables_wrapper .dataTables_length select{
+    border-radius: 8px; border: 1px solid var(--line); padding: .3rem .55rem;
+  }
+  .dataTables_wrapper .dataTables_info, .dataTables_wrapper .dataTables_length,
+  .dataTables_wrapper .dataTables_filter { font-size: .82rem; color: var(--muted); }
+  .dataTables_wrapper .page-link{ border-radius: 8px !important; margin: 0 2px; color: var(--accent-ink); }
+  .dataTables_wrapper .page-item.active .page-link{ background: var(--accent); border-color: var(--accent); }
+  /* El paginador abajo del todo a la derecha, no centrado. */
+  .dataTables_wrapper .dataTables_paginate{ text-align: right; }
+  .dataTables_wrapper .dataTables_paginate .pagination{ justify-content: flex-end; margin-bottom: 0; }
+
+  .badge-soft-ok{ background: #e4f6ed; color: var(--ok); }
+  .badge-soft-warn{ background: #fbeed7; color: var(--warn); }
+  .badge-soft-bad{ background: #fbe4e7; color: var(--bad); }
+  .badge-soft-info{ background: #e7eafd; color: var(--accent-ink); }
+  .badge-soft-muted{ background: #eef0f3; color: var(--muted); }
+  .badge { font-weight: 600; font-size: .74rem; padding: .35em .6em; }
+
+  .table-empty{ color: var(--muted); font-style: italic; padding: 1rem 0; }
+  footer.app-footer{ color: var(--muted); font-size: .78rem; text-align: center; margin: 1.5rem 0 1rem; }
+</style>
+</head>
+<body>
+<div class="container app-shell py-3">
+
+  <div class="app-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+      <h1 class="h3">Pipeline de facturas</h1>
+      <div class="sub mt-1"><span class="pulse-dot me-1"></span>Panel de solo lectura · se refresca cada 30 s</div>
+    </div>
+    <div class="text-end sub">
+      3 empresas · CAJON → NAS → asesoría
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi-card c-total">
+      <div class="label">Tramitadas</div>
+      <div class="value">{{ historial|length }}{% if historial|length == limite_historial %}+{% endif %}</div>
+      <div class="hint">registros con copia a NAS</div>
+    </div>
+    <div class="kpi-card c-pend">
+      <div class="label">Pend. subir a asesoría</div>
+      <div class="value">{{ pendientes_subida_asesoria|length }}</div>
+      <div class="hint">a la espera del uploader</div>
+    </div>
+    <div class="kpi-card c-copiar">
+      <div class="label">Pend. de copiar</div>
+      <div class="value">{{ pendientes|length }}</div>
+      <div class="hint">aún en la bandeja de entrada</div>
+    </div>
+    <div class="kpi-card c-error">
+      <div class="label">Revisión manual</div>
+      <div class="value">{{ errores_manual|length }}</div>
+      <div class="hint">necesitan intervención</div>
+    </div>
+  </div>
+
+  <ul class="nav nav-tabs" id="panelTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="tramitadas-tab" data-bs-toggle="tab" data-bs-target="#tramitadas" type="button" role="tab">
+        Tramitadas
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="subida-tab" data-bs-toggle="tab" data-bs-target="#subida" type="button" role="tab">
+        Pendientes de subir
+        {% if pendientes_subida_asesoria %}<span class="badge text-bg-warning ms-1">{{ pendientes_subida_asesoria|length }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="pendientes-tab" data-bs-toggle="tab" data-bs-target="#pendientes" type="button" role="tab">
+        Pendientes de copiar
+        {% if pendientes %}<span class="badge text-bg-secondary ms-1">{{ pendientes|length }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="renombrar-tab" data-bs-toggle="tab" data-bs-target="#renombrar" type="button" role="tab">
+        Renombrar
+        {% if pendientes_renombrar %}<span class="badge text-bg-secondary ms-1">{{ pendientes_renombrar|length }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="errores-tab" data-bs-toggle="tab" data-bs-target="#errores" type="button" role="tab">
+        Revisión manual
+        {% if errores_manual %}<span class="badge text-bg-danger ms-1">{{ errores_manual|length }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="proveedores-tab" data-bs-toggle="tab" data-bs-target="#proveedores" type="button" role="tab">
+        Proveedores
+        {% if proveedores %}<span class="badge text-bg-secondary ms-1">{{ proveedores|length }}</span>{% endif %}
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content" id="panelTabsContent">
+
+    <!-- ===================== TRAMITADAS ===================== -->
+    <div class="tab-pane fade show active pt-3" id="tramitadas" role="tabpanel">
+
+      <div class="panel-card">
+        <div class="section-title mt-0">Totales por empresa</div>
+        <div class="table-responsive mb-2">
+          <table class="table table-sm align-middle" id="tablaTotales" style="width:100%">
+            <thead>
+              <tr>
+                <th>Empresa</th>
+                <th class="num">Recibidas</th>
+                <th class="num">Emitidas</th>
+                <th class="num">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in resumen_totales %}
+              <tr>
+                <td>{{ r.empresa }}</td>
+                <td class="num">{{ r.recibidas }}</td>
+                <td class="num">{{ r.emitidas }}</td>
+                <td class="num fw-semibold">{{ r.total }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if not resumen_totales %}<div class="table-empty">Todavía no hay nada tramitado.</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="section-title mt-0">Desglose por mes</div>
+        <div class="table-responsive mb-2">
+          <table class="table table-sm align-middle" id="tablaPorMes" style="width:100%">
+            <thead>
+              <tr>
+                <th>Mes</th>
+                <th>Empresa</th>
+                <th class="num">Recibidas</th>
+                <th class="num">Emitidas</th>
+                <th class="num">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in resumen_por_mes %}
+              <tr>
+                <td>{{ r.mes }}</td>
+                <td>{{ r.empresa }}</td>
+                <td class="num">{{ r.recibidas }}</td>
+                <td class="num">{{ r.emitidas }}</td>
+                <td class="num fw-semibold">{{ r.total }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if not resumen_por_mes %}<div class="table-empty">Sin datos todavía.</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="section-title mt-0">
+          Historial completo ({{ historial|length }}{% if historial|length == limite_historial %}+{% endif %})
+        </div>
+        <div class="table-responsive mb-2">
+          <table class="table table-sm table-hover align-middle table-fixed-cols" id="tablaHistorial" style="width:100%">
+            <thead>
+              <tr>
+                <th>Fichero original</th>
+                <th>Nombre nuevo</th>
+                <th>Empresa</th>
+                <th class="col-center">Tipo</th>
+                <th class="col-center">Mes</th>
+                <th class="col-right">Copiado a las</th>
+                <th class="col-center">Subido a asesoría</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for f in historial %}
+              <tr>
+                <td class="filename" title="{{ f['filename'] }}">{{ f['filename'] }}</td>
+                <td class="filename" title="{{ nombre_nuevo(f) }}">{{ nombre_nuevo(f) }}</td>
+                <td title="{{ empresa_nombre(f['empresa']) }}">{{ empresa_nombre(f['empresa']) }}</td>
+                <td class="col-center">
+                  <span class="badge {{ 'badge-soft-ok' if f['tipo'] == 'emitida' else 'badge-soft-info' }}">
+                    {{ f['tipo'] or '—' }}
+                  </span>
+                </td>
+                <td class="col-center">{{ f['mes'] or '—' }}</td>
+                <td class="col-right" data-order="{{ f['copiado_nas_at'] or '' }}" title="{{ f['copiado_nas_at'] }}">{{ f['copiado_nas_at'] }}</td>
+                <td class="col-center">
+                  {% set estado = estado_asesoria(f) %}
+                  <span class="badge {{ 'badge-soft-ok' if f['subido_qnap_at'] else ('badge-soft-bad' if f['error_upload'] else 'badge-soft-warn') }}" title="{{ estado }}">
+                    {{ 'Sí' if f['subido_qnap_at'] else ('Error' if f['error_upload'] else 'Pendiente') }}
+                  </span>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if not historial %}<div class="table-empty">Nada tramitado todavía.</div>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- ============== PENDIENTES DE SUBIR A LA ASESORÍA ============== -->
+    <div class="tab-pane fade pt-3" id="subida" role="tabpanel">
+      <div class="panel-card">
+        <div class="table-responsive mb-2">
+          <table class="table table-sm table-hover align-middle table-fixed-cols" id="tablaSubida" style="width:100%">
+            <thead>
+              <tr>
+                <th>Fichero original</th>
+                <th>Nombre nuevo</th>
+                <th>Empresa</th>
+                <th class="col-center">Tipo</th>
+                <th class="col-center">Mes</th>
+                <th class="col-right">Copiado a las</th>
+                <th class="col-center">Estado asesoría</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for f in pendientes_subida_asesoria %}
+              <tr>
+                <td class="filename" title="{{ f['filename'] }}">{{ f['filename'] }}</td>
+                <td class="filename" title="{{ nombre_nuevo(f) }}">{{ nombre_nuevo(f) }}</td>
+                <td title="{{ empresa_nombre(f['empresa']) }}">{{ empresa_nombre(f['empresa']) }}</td>
+                <td class="col-center">
+                  <span class="badge {{ 'badge-soft-ok' if f['tipo'] == 'emitida' else 'badge-soft-info' }}">
+                    {{ f['tipo'] or '—' }}
+                  </span>
+                </td>
+                <td class="col-center">{{ f['mes'] or '—' }}</td>
+                <td class="col-right" data-order="{{ f['copiado_nas_at'] or '' }}" title="{{ f['copiado_nas_at'] }}">{{ f['copiado_nas_at'] }}</td>
+                <td class="col-center">
+                  {% set estado = estado_asesoria(f) %}
+                  <span class="badge {{ 'badge-soft-bad' if f['error_upload'] else 'badge-soft-warn' }}" title="{{ estado }}">
+                    {{ 'Error' if f['error_upload'] else 'Pendiente' }}
+                  </span>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if not pendientes_subida_asesoria %}<div class="table-empty">Nada pendiente de subir a la asesoría.</div>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== PENDIENTES DE COPIAR ===================== -->
+    <div class="tab-pane fade pt-3" id="pendientes" role="tabpanel">
+      <div class="panel-card">
+        <div class="table-responsive mb-2">
+          <table class="table table-sm table-hover align-middle" id="tablaPendientes" style="width:100%">
+            <thead>
+              <tr><th>Fichero</th><th>Origen</th><th>Empresa</th><th class="col-center">Tipo</th><th class="col-center">Estado</th><th class="col-right">Visto</th></tr>
+            </thead>
+            <tbody>
+              {% for f in pendientes %}
+              <tr>
+                <td class="filename" title="{{ f['filename'] }}">{{ f['filename'] }}</td>
+                <td title="{{ f['origen'] or '' }}">{{ f['origen'] or '—' }}</td>
+                <td title="{{ empresa_nombre(f['empresa']) }}">{{ empresa_nombre(f['empresa']) }}</td>
+                <td class="col-center">{{ f['tipo'] or '—' }}</td>
+                <td class="col-center"><span class="badge badge-soft-muted">{{ f['status'] }}</span></td>
+                <td class="col-right" data-order="{{ f['first_seen_at'] or '' }}">{{ f['first_seen_at'] }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if not pendientes %}<div class="table-empty">No hay nada pendiente de copiar.</div>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== RENOMBRAR ===================== -->
+    <div class="tab-pane fade pt-3" id="renombrar" role="tabpanel">
+      <div class="panel-card">
+        <div class="table-responsive mb-2">
+          <table class="table table-sm table-hover align-middle" id="tablaRenombrar" style="width:100%">
+            <thead>
+              <tr><th>Fichero</th><th>Empresa</th><th>Motivo</th></tr>
+            </thead>
+            <tbody>
+              {% for f in pendientes_renombrar %}
+              <tr>
+                <td class="filename" title="{{ f['filename'] }}">{{ f['filename'] }}</td>
+                <td title="{{ empresa_nombre(f['empresa']) }}">{{ empresa_nombre(f['empresa']) }}</td>
+                <td title="{{ f['revision_nombre'] or '' }}">{{ f['revision_nombre'] }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if not pendientes_renombrar %}<div class="table-empty">Nada pendiente de renombrar.</div>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== REVISIÓN MANUAL ===================== -->
+    <div class="tab-pane fade pt-3" id="errores" role="tabpanel">
+      <div class="panel-card">
+        <div class="table-responsive mb-2">
+          <table class="table table-sm table-hover align-middle" id="tablaErrores" style="width:100%">
+            <thead>
+              <tr><th>Fichero</th><th>Origen</th><th class="col-center">Estado</th><th>Motivo</th><th class="col-right">Visto</th></tr>
+            </thead>
+            <tbody>
+              {% for f in errores_manual %}
+              <tr>
+                <td class="filename" title="{{ f['filename'] }}">{{ f['filename'] }}</td>
+                <td title="{{ f['origen'] or '' }}">{{ f['origen'] or '—' }}</td>
+                <td class="col-center"><span class="badge badge-soft-bad">{{ f['status'] }}</span></td>
+                <td title="{{ f['error_msg'] or '' }}">{{ f['error_msg'] or '—' }}</td>
+                <td class="col-right" data-order="{{ f['first_seen_at'] or '' }}">{{ f['first_seen_at'] }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if not errores_manual %}<div class="table-empty">Sin errores pendientes de revisar.</div>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== PROVEEDORES ===================== -->
+    <div class="tab-pane fade pt-3" id="proveedores" role="tabpanel">
+
+      <div class="panel-card">
+        <div class="section-title mt-0">Añadir proveedor</div>
+        <form method="post" action="/proveedores" class="row g-2 align-items-end">
+          <div class="col-sm-3">
+            <label class="form-label small text-muted mb-1">Nombre</label>
+            <input type="text" name="nombre" class="form-control form-control-sm" placeholder="Orange Espagne SAU" required>
+          </div>
+          <div class="col-sm-2">
+            <label class="form-label small text-muted mb-1">CIF (opcional)</label>
+            <input type="text" name="cif" class="form-control form-control-sm">
+          </div>
+          <div class="col-sm-3">
+            <label class="form-label small text-muted mb-1">Nombres alternativos (opcional, separados por coma)</label>
+            <input type="text" name="nombres_alternativos" class="form-control form-control-sm" placeholder="Orange, Orange España">
+          </div>
+          <div class="col-sm-2">
+            <div class="form-check form-switch mt-4">
+              <input class="form-check-input" type="checkbox" role="switch" name="modo_impresion" value="primeras_paginas" id="nuevoSwitch"
+                onchange="document.getElementById('nuevoPaginas').disabled = !this.checked;">
+              <label class="form-check-label small" for="nuevoSwitch">Primeras páginas</label>
+            </div>
+          </div>
+          <div class="col-sm-1">
+            <label class="form-label small text-muted mb-1">Páginas</label>
+            <input type="number" min="1" name="paginas" id="nuevoPaginas" class="form-control form-control-sm" disabled>
+          </div>
+          <div class="col-sm-1">
+            <button type="submit" class="btn btn-sm btn-primary w-100">Añadir</button>
+          </div>
+        </form>
+        <div class="text-muted small mt-2">
+          Switch apagado = se imprime la factura completa, tal y como viene (comportamiento por defecto).
+          Switch encendido = se imprime solo el número de páginas indicado, siempre desde la primera.
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="section-title mt-0">Proveedores configurados</div>
+
+        {# Un <form> vacío por proveedor, fuera de la tabla: los campos de
+           cada fila lo referencian con el atributo "form" (estándar HTML5)
+           en vez de anidar un <form> dentro de <tr>/<td>, que no es válido
+           ni fiable entre navegadores. #}
+        {% for p in proveedores %}
+        <form id="form-prov-{{ p.id }}" method="post" action="/proveedores/{{ p.id }}/editar" hidden></form>
+        {% endfor %}
+
+        <div class="table-responsive mb-2">
+          <table class="table table-sm align-middle" id="tablaProveedores" style="width:100%">
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>CIF</th>
+                <th>Nombres alternativos</th>
+                <th class="col-center" title="Encendido = limitar páginas; apagado = factura completa">Primeras páginas</th>
+                <th class="col-center">Páginas</th>
+                <th class="col-center">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in proveedores %}
+              <tr>
+                <td>
+                  <input type="text" form="form-prov-{{ p.id }}" name="nombre" class="form-control form-control-sm" value="{{ p.nombre }}" required>
+                </td>
+                <td>
+                  <input type="text" form="form-prov-{{ p.id }}" name="cif" class="form-control form-control-sm" value="{{ p.cif or '' }}">
+                </td>
+                <td>
+                  <input type="text" form="form-prov-{{ p.id }}" name="nombres_alternativos" class="form-control form-control-sm" value="{{ nombres_alternativos_str(p) }}">
+                </td>
+                <td class="col-center">
+                  <div class="form-check form-switch d-inline-flex m-0">
+                    <input
+                      class="form-check-input"
+                      type="checkbox"
+                      role="switch"
+                      form="form-prov-{{ p.id }}"
+                      name="modo_impresion"
+                      value="primeras_paginas"
+                      {{ 'checked' if p.modo_impresion == 'primeras_paginas' else '' }}
+                      onchange="document.getElementById('paginas-{{ p.id }}').disabled = !this.checked;"
+                    >
+                  </div>
+                </td>
+                <td class="col-center">
+                  <input
+                    type="number" min="1"
+                    id="paginas-{{ p.id }}"
+                    form="form-prov-{{ p.id }}"
+                    name="paginas"
+                    class="form-control form-control-sm"
+                    value="{{ p.paginas or '' }}"
+                    {{ '' if p.modo_impresion == 'primeras_paginas' else 'disabled' }}
+                  >
+                </td>
+                <td class="col-center text-nowrap">
+                  <button type="submit" form="form-prov-{{ p.id }}" class="btn btn-sm btn-outline-primary">Guardar</button>
+                  <form method="post" action="/proveedores/{{ p.id }}/eliminar" class="d-inline" onsubmit="return confirm('¿Eliminar este proveedor? Volverá a imprimirse completa.');">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Eliminar</button>
+                  </form>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="6" class="table-empty">Todavía no hay proveedores configurados: todas las facturas se imprimen completas.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer class="app-footer">facturas-pipeline · {{ limite_historial }} registros máx. en el historial</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/datatables.net@2.1.8/js/dataTables.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/datatables.net-bs5@2.1.8/js/dataTables.bootstrap5.min.js"></script>
+<script>
+  var IDIOMA_ES = {
+    search: "Buscar:",
+    lengthMenu: "Mostrar _MENU_ registros",
+    info: "_START_–_END_ de _TOTAL_",
+    infoEmpty: "0 registros",
+    infoFiltered: "(filtrados de _MAX_ totales)",
+    zeroRecords: "Sin resultados",
+    emptyTable: "Sin datos disponibles",
+    paginate: { first: "Primero", last: "Último", next: "Sig.", previous: "Ant." }
+  };
+
+  // Tablas con mucho volumen: paginación/búsqueda de verdad.
+  var DOM_TABLA = "<'row mb-2'<'col-sm-6'l><'col-sm-6'f>>rt<'row mt-2 align-items-center'<'col-sm-6'i><'col-sm-6 d-flex justify-content-end'p>>";
+
+  // Historial y Subida tienen las mismas 2 primeras columnas (Fichero
+  // original / Nombre nuevo): se reparten el 50% del ancho a partes
+  // iguales (25% cada una) y el resto de columnas se queda sin saltos
+  // de línea repartiéndose el otro 50%.
+  ["tablaHistorial", "tablaSubida"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el || !el.querySelector("tbody tr")) return; // tabla vacía: deja el mensaje "sin datos"
+    new DataTable("#" + id, {
+      language: IDIOMA_ES,
+      pageLength: 25,
+      lengthMenu: [10, 25, 50, 100],
+      order: [],
+      autoWidth: false,
+      // Fichero original / Nombre nuevo: 25% cada uno. Del resto, más
+      // ancho para Empresa y Copiado a las (necesitan más espacio) y
+      // menos para Tipo y Mes (valores cortos).
+      columnDefs: [
+        { targets: 0, width: "25%" },  // Fichero original
+        { targets: 1, width: "25%" },  // Nombre nuevo
+        { targets: 2, width: "14%" },  // Empresa
+        { targets: 3, width: "6%" },   // Tipo
+        { targets: 4, width: "6%" },   // Mes
+        { targets: 5, width: "14%" },  // Copiado a las
+        { targets: 6, width: "10%" },  // Subido a asesoría / Estado
+      ],
+      dom: DOM_TABLA,
+    });
+  });
+
+  ["tablaPendientes", "tablaRenombrar", "tablaErrores"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el || !el.querySelector("tbody tr")) return; // tabla vacía: deja el mensaje "sin datos"
+    new DataTable("#" + id, {
+      language: IDIOMA_ES,
+      pageLength: 25,
+      lengthMenu: [10, 25, 50, 100],
+      order: [],
+      dom: DOM_TABLA,
+    });
+  });
+
+  // Tablas de resumen (totales, por mes): pequeñas, sin paginación — solo ordenables.
+  ["tablaTotales", "tablaPorMes"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el || !el.querySelector("tbody tr")) return;
+    new DataTable("#" + id, {
+      language: IDIOMA_ES,
+      paging: false,
+      searching: false,
+      info: false,
+      order: [],
+    });
+  });
+
+  // Recuerda qué pestaña estaba abierta entre refrescos (la página se
+  // recarga entera cada 30s): si no, el refresco automático siempre te
+  // devolvería a "Tramitadas" aunque estuvieras mirando otra.
+  (function () {
+    var KEY = "facturas-pipeline-tab-activa";
+    var guardada = null;
+    try { guardada = localStorage.getItem(KEY); } catch (e) {}
+    if (guardada) {
+      var boton = document.querySelector('button[data-bs-target="' + guardada + '"]');
+      if (boton) { new bootstrap.Tab(boton).show(); }
+    }
+    document.querySelectorAll('#panelTabs button').forEach(function (boton) {
+      boton.addEventListener('shown.bs.tab', function (ev) {
+        try { localStorage.setItem(KEY, ev.target.getAttribute('data-bs-target')); } catch (e) {}
+      });
+    });
+  })();
+</script>
+</body>
+</html>

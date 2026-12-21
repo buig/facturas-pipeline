@@ -1,0 +1,147 @@
+services:
+  cups:
+    build: ./cups
+    image: facturas-cups:latest
+    container_name: facturas-cups
+    restart: unless-stopped
+    # Sin privileged, sin acceso a docker.sock, sin montar nada del host:
+    # aislado del resto del sistema en buigserver.
+    ports:
+      - "631:631"
+    volumes:
+      - cups-config:/etc/cups
+      - cups-spool:/var/spool/cups
+    networks:
+      - facturas-net
+
+  watcher:
+    build:
+      context: .
+      dockerfile: watcher/Dockerfile
+    image: facturas-watcher:latest
+    container_name: facturas-watcher
+    restart: unless-stopped
+    environment:
+      - NAS_ROOT=/nas
+      - REGISTRY_DB_PATH=/data/registry.db
+      - FECHA_INICIO_PROCESADO=${FECHA_INICIO_PROCESADO:-2026-10-01}
+    volumes:
+      # Todo el recurso NAS montado en el host, de solo lectura: el
+      # watcher solo necesita leer para detectar y hashear archivos.
+      - ${NAS_MOUNT_PATH}:/nas:ro
+      - ./data:/data
+    networks:
+      - facturas-net
+
+  classifier:
+    build:
+      context: .
+      dockerfile: classifier/Dockerfile
+    image: facturas-classifier:latest
+    container_name: facturas-classifier
+    restart: unless-stopped
+    environment:
+      - NAS_ROOT=/nas
+      - REGISTRY_DB_PATH=/data/registry.db
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-haiku-5-5}
+    volumes:
+      - ${NAS_MOUNT_PATH}:/nas:ro
+      - ./data:/data
+    networks:
+      - facturas-net
+
+  mover:
+    build:
+      context: .
+      dockerfile: mover/Dockerfile
+    image: facturas-mover:latest
+    container_name: facturas-mover
+    restart: unless-stopped
+    environment:
+      - NAS_ROOT=/nas
+      - REGISTRY_DB_PATH=/data/registry.db
+      # Impresión vía CUPS (solo imprime lo que venga marcado "imprimir":
+      # true en fuentes.json - hoy, solo CAJON). Pon aquí el nombre EXACTO
+      # de cola que usaste al crearla con cups/add-printer.sh.
+      - CUPS_HOST=cups
+      - CUPS_PORT=631
+      - PRINTER_QUEUE_NAME=${PRINTER_QUEUE_NAME:-}
+      - PRINTER_SIDES=${PRINTER_SIDES:-two-sided-long-edge}
+    volumes:
+      # Necesita escritura: crea carpetas destino, copia archivos y
+      # archiva los originales de CAJON ya procesados en PROCESADOS.
+      - ${NAS_MOUNT_PATH}:/nas:rw
+      - ./data:/data
+    networks:
+      - facturas-net
+
+  uploader:
+    build:
+      context: .
+      dockerfile: uploader/Dockerfile
+    image: facturas-uploader:latest
+    container_name: facturas-uploader
+    restart: unless-stopped
+    environment:
+      - NAS_ROOT=/nas
+      - REGISTRY_DB_PATH=/data/registry.db
+      # Pese al nombre (heredado), es un Synology DSM, no un QNAP.
+      - ASESORIA_QNAP_URL=${ASESORIA_QNAP_URL}
+      - ASESORIA_QNAP_USER=${ASESORIA_QNAP_USER}
+      - ASESORIA_QNAP_PASS=${ASESORIA_QNAP_PASS}
+      # Acota las pruebas a una sola carpeta para no tener que relanzar
+      # todo el pipeline en cada iteración. Vacío = sin restricción.
+      - UPLOAD_SCOPE_PREFIX=${UPLOAD_SCOPE_PREFIX:-}
+      - UPLOAD_SYNOLOGY_YEAR_LEVEL=${UPLOAD_SYNOLOGY_YEAR_LEVEL:-false}
+      - UPLOAD_POLL_INTERVAL=${UPLOAD_POLL_INTERVAL:-120}
+      - UPLOAD_HEADLESS=${UPLOAD_HEADLESS:-true}
+    volumes:
+      # Solo necesita leer el fichero ya copiado para subirlo; nunca
+      # escribe en el NAS local.
+      - ${NAS_MOUNT_PATH}:/nas:ro
+      - ./data:/data
+      # Capturas de pantalla paso a paso y en cada error, para poder
+      # diagnosticar sin acceso directo a tu LAN/Synology.
+      - ./uploader-debug:/app/debug
+    networks:
+      - facturas-net
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    image: facturas-dashboard:latest
+    container_name: facturas-dashboard
+    restart: unless-stopped
+    environment:
+      - REGISTRY_DB_PATH=/data/registry.db
+    volumes:
+      # Lectura/escritura: el panel sigue siendo de solo lectura para
+      # "files" (historial, pendientes, errores...), pero necesita poder
+      # escribir en la tabla proveedores_impresion (pestaña
+      # "Proveedores", ver dashboard/app.py y common/proveedores.py).
+      - ./data:/data
+    ports:
+      # Publicado en todas las interfaces (igual que cups): alcanzable
+      # por LAN y por la tailnet. NUNCA se da de alta en Nginx Proxy
+      # Manager ni se reenvía por el router, así que no sale a internet.
+      - "${DASHBOARD_PORT:-8090}:8000"
+    networks:
+      - facturas-net
+
+networks:
+  facturas-net:
+    driver: bridge
+    # Subred fija (en vez de la que Docker asigne por defecto) para
+    # poder autorizarla explícitamente en cups/cupsd.conf: el mover
+    # necesita hablar con "cups:631" por IPP para imprimir, y sin esto
+    # CUPS lo rechazaría (su <Location /> solo permite localhost, la
+    # subred de oficina y la tailnet).
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  cups-config:
+  cups-spool:

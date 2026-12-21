@@ -1,0 +1,23 @@
+{
+  "empresas": [
+    {
+      "id": "abanicos_mon_air",
+      "nombre": "Abanicos Mon Air SL",
+      "nombres_alternativos": [],
+      "cif": "B98695612"
+    },
+    {
+      "id": "palmitair",
+      "nombre": "Palmitair SL",
+      "nombres_alternativos": [],
+      "cif": "B98480916"
+    },
+    {
+      "id": "fercal",
+      "nombre": "Fercal Proyectos Integrales SL",
+      "nombres_alternativos": ["Computer Management & Software Solutions SL"],
+      "cif": "B67929935"
+    }
+  ]
+}
+

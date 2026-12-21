@@ -1,0 +1,36 @@
+{
+  "fuentes": [
+    {
+      "id": "cajon",
+      "path_template": "MALETIN/PDF/CAJON",
+      "tipo_fijo": "recibida",
+      "empresa_fija": null,
+      "borrar_original": true,
+      "imprimir": true
+    },
+    {
+      "id": "fercal_emitidas",
+      "path_template": "MALETIN/PDF/FACTURAS PDF/{YYYY}/FERCAL/EMITIDAS",
+      "tipo_fijo": "emitida",
+      "empresa_fija": "fercal",
+      "borrar_original": false,
+      "imprimir": false
+    },
+    {
+      "id": "monair_emitidas",
+      "path_template": "MALETIN/PDF/FACTURAS PDF/{YYYY}/MON AIR/FACTURAS",
+      "tipo_fijo": "emitida",
+      "empresa_fija": "abanicos_mon_air",
+      "borrar_original": false,
+      "imprimir": false
+    },
+    {
+      "id": "palmitair_emitidas",
+      "path_template": "MALETIN/PDF/FACTURAS PDF/{YYYY}/PALMITAIR/FACTURAS",
+      "tipo_fijo": "emitida",
+      "empresa_fija": "palmitair",
+      "borrar_original": false,
+      "imprimir": false
+    }
+  ]
+}
